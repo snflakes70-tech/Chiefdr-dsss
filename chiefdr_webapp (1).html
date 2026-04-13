@@ -1,0 +1,783 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Chief Drive DSSS</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/firebase/9.6.0/firebase-app-compat.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/firebase/9.6.0/firebase-database-compat.min.js"></script>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+:root { --navy:#1a3a5c; --blue:#2c6e9e; --green:#2e7d4f; --purple:#5e3a8c; --orange:#b85c00; --red:#8c2020; }
+body { font-family: Arial, sans-serif; font-size: 13px; color: #222; background: #f0f4f8; }
+
+/* SETUP */
+.setup-wrap { display:flex; align-items:center; justify-content:center; min-height:100vh; background:#f0f4f8; padding:20px; }
+.setup-card { background:white; border-radius:12px; padding:28px; max-width:560px; width:100%; box-shadow:0 4px 20px rgba(0,0,0,.15); }
+.setup-card h1 { font-size:20px; color:var(--navy); text-align:center; margin:8px 0 4px; }
+.setup-card p { font-size:12px; color:#666; text-align:center; }
+.setup-steps { background:#e8f0fd; border-radius:8px; padding:14px; margin:14px 0; font-size:12px; }
+.setup-steps ol { padding-left:18px; margin-top:8px; line-height:2.2; }
+.setup-steps a { color:var(--blue); }
+.setup-tip { background:#fff8e1; border-radius:6px; padding:10px; font-size:11px; color:#8b6914; margin-top:12px; }
+.cfg-area { width:100%; height:110px; border:1px solid #ccc; border-radius:6px; padding:8px; font-family:monospace; font-size:11px; resize:vertical; margin-top:6px; }
+.err-msg { color:var(--red); font-size:11px; margin-top:4px; min-height:16px; }
+
+/* TOPBAR */
+.topbar { background:var(--navy); color:white; padding:7px 14px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px; position:sticky; top:0; z-index:100; box-shadow:0 2px 8px rgba(0,0,0,.4); }
+.topbar h1 { font-size:15px; }
+.topbar-r { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.conn-badge { font-size:11px; background:rgba(255,255,255,.15); border-radius:20px; padding:3px 10px; }
+.staff-badge { background:rgba(255,255,255,.15); border-radius:20px; padding:4px 12px; font-size:12px; cursor:pointer; white-space:nowrap; }
+.staff-badge:hover { background:rgba(255,255,255,.25); }
+
+/* QUICK NAV */
+.quick-nav { background:white; border-bottom:2px solid #ddd; padding:5px 14px; display:flex; gap:6px; overflow-x:auto; position:sticky; top:43px; z-index:99; }
+.nav-btn { background:#e8f0f7; border:none; border-radius:20px; padding:5px 12px; font-size:11px; cursor:pointer; white-space:nowrap; color:var(--navy); font-weight:bold; }
+.nav-btn:hover { background:var(--blue); color:white; }
+
+/* ACTION BAR */
+.action-bar { display:flex; gap:6px; flex-wrap:wrap; padding:7px 14px; background:white; border-bottom:1px solid #ddd; align-items:center; }
+.btn { padding:7px 12px; border:none; border-radius:6px; font-size:12px; cursor:pointer; color:white; font-weight:bold; transition:opacity .2s; }
+.btn:hover { opacity:.85; }
+.btn-save   { background:var(--green); }
+.btn-new    { background:var(--orange); }
+.btn-print  { background:var(--blue); }
+.btn-xl     { background:#7b2d8b; }
+.btn-clear  { background:var(--red); }
+.btn-cfg    { background:#555; }
+.save-status { font-size:11px; color:var(--green); font-weight:bold; margin-left:auto; text-align:right; min-width:220px; }
+
+/* CONTENT */
+.content { padding:10px 14px; max-width:1400px; margin:0 auto; }
+
+/* CARDS */
+.card { background:white; border-radius:8px; box-shadow:0 1px 4px rgba(0,0,0,.1); margin-bottom:14px; overflow:hidden; }
+.card-header { padding:8px 14px; font-size:13px; font-weight:bold; color:white; display:flex; align-items:center; justify-content:space-between; cursor:pointer; user-select:none; }
+.card-header .tog { font-size:16px; transition:transform .2s; }
+.card-header.collapsed .tog { transform:rotate(-90deg); }
+.card-body { padding:10px; overflow-x:auto; }
+.card-body.hidden { display:none; }
+.note-bar { font-size:10px; color:#666; font-style:italic; padding:4px 8px; background:#f9f9f9; border-left:3px solid #ccc; margin-bottom:8px; border-radius:0 4px 4px 0; }
+
+.hdr-navy   { background:var(--navy); }
+.hdr-blue   { background:var(--blue); }
+.hdr-green  { background:var(--green); }
+.hdr-purple { background:var(--purple); }
+.hdr-orange { background:var(--orange); }
+
+/* INFO GRID */
+.info-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:10px; }
+.field label { font-weight:bold; font-size:10px; color:#555; display:block; margin-bottom:3px; }
+.field input,.field select { width:100%; border:1px solid #ccc; border-radius:5px; padding:6px 8px; font-size:12px; }
+.field input:focus,.field select:focus { outline:2px solid var(--blue); }
+
+/* TABLES */
+table { width:100%; border-collapse:collapse; font-size:11px; min-width:500px; }
+th { background:#e8f0f7; padding:5px 3px; text-align:center; border:1px solid #ccc; font-size:10px; position:sticky; top:0; }
+td { padding:3px 2px; border:1px solid #e0e0e0; text-align:center; vertical-align:middle; }
+td select,td input[type="text"] { border:none; border-bottom:1px solid #bbb; text-align:center; font-size:11px; width:100%; background:transparent; padding:2px; }
+td select:focus,td input[type="text"]:focus { outline:1px solid var(--blue); background:#f0f7ff; border-radius:2px; }
+td.lbl { background:#f4f8fc; font-weight:bold; text-align:left; padding-left:7px; white-space:nowrap; width:150px; font-size:10px; }
+.time-hdr { background:#d0e4f5 !important; font-weight:bold; font-size:10px; text-align:center; color:var(--navy); }
+.meal-hdr { background:#fff8e1; font-weight:bold; text-align:center; padding:4px; font-size:11px; }
+tr:hover td:not(.lbl):not([class]) { background:rgba(44,110,158,.03); }
+
+.s6a  { background:#fde8e8; }
+.s7a1 { background:#fef3dc; }
+.s7a2 { background:#e8f7e8; }
+.s9a  { background:#e8f0fd; }
+.sovn { background:#f3e8fd; }
+
+textarea { width:100%; border:1px solid #ccc; border-radius:4px; padding:5px; font-size:11px; resize:vertical; min-height:38px; font-family:Arial,sans-serif; }
+textarea:focus { outline:2px solid var(--blue); }
+
+.sig-row { display:grid; grid-template-columns:1fr 1fr 1fr; gap:16px; margin:16px; }
+.sig-field { border-top:2px solid #555; padding-top:3px; font-size:10px; text-align:center; color:#444; margin-top:32px; }
+
+@media print {
+  .topbar,.quick-nav,.action-bar,.setup-wrap { display:none !important; }
+  body { background:white; font-size:10px; }
+  .content { padding:4px; }
+  .card { box-shadow:none; border:1px solid #ccc; margin-bottom:8px; }
+  .card-body.hidden { display:block !important; }
+  .card-header .tog { display:none; }
+  table { font-size:9px; }
+  td,th { padding:2px; }
+}
+</style>
+</head>
+<body>
+
+<!-- ══════════════════ SETUP SCREEN ══════════════════ -->
+<div class="setup-wrap" id="setupScreen">
+  <div class="setup-card">
+    <div style="text-align:center;font-size:38px;margin-bottom:6px;">🏠</div>
+    <h1>Chief Drive DSSS</h1>
+    <p style="margin-bottom:14px;">Real-time shared form — one-time setup takes ~5 minutes</p>
+
+    <div class="setup-steps">
+      <strong>📋 How to set up your free Firebase database:</strong>
+      <ol>
+        <li>Go to <a href="https://console.firebase.google.com" target="_blank">console.firebase.google.com</a> (free)</li>
+        <li>Click <strong>Add project</strong> → name it <em>ChiefDrive</em> → Continue</li>
+        <li>Click <strong>&lt;/&gt; Web</strong> icon → name it <em>ChiefDrive</em> → Register app</li>
+        <li>Copy the <code>firebaseConfig = { ... }</code> block shown on screen</li>
+        <li>In left menu: <strong>Build → Realtime Database → Create Database</strong></li>
+        <li>Choose <strong>United States</strong> → <strong>Start in test mode</strong> → Enable</li>
+        <li>Paste your config below and click Connect</li>
+      </ol>
+    </div>
+
+    <label style="font-weight:bold;font-size:12px;display:block;margin-bottom:3px;">
+      Paste your Firebase config here:
+    </label>
+    <textarea class="cfg-area" id="configInput"
+      placeholder='Paste the entire { apiKey: "...", authDomain: "...", databaseURL: "...", ... } block here'></textarea>
+    <div class="err-msg" id="setupError"></div>
+
+    <button onclick="connectFirebase()" style="width:100%;margin-top:10px;padding:12px;background:var(--green);color:white;border:none;border-radius:8px;font-size:14px;font-weight:bold;cursor:pointer;">
+      🔗 Connect & Open Form
+    </button>
+
+    <div class="setup-tip">
+      <strong>💡 Share with staff:</strong> After setup, bookmark or copy the URL of this page and share it with all staff.
+      Everyone connects to the same live database — changes appear in real-time on all devices automatically!
+    </div>
+
+    <div style="margin-top:10px;text-align:center;">
+      <button onclick="resetConfig()" style="background:none;border:none;color:#aaa;font-size:11px;cursor:pointer;text-decoration:underline;">Reset / Change Firebase config</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════ MAIN FORM ══════════════════ -->
+<div id="mainForm" style="display:none;">
+
+<div class="topbar">
+  <h1>🏠 Chief Drive DSSS</h1>
+  <div class="topbar-r">
+    <span class="conn-badge" id="connStatus">⚡ Connecting...</span>
+    <span id="dateDisplay" style="font-size:12px;opacity:.85;">—</span>
+    <span class="staff-badge" id="staffBadge" onclick="promptName()">👤 Click to log in</span>
+  </div>
+</div>
+
+<div class="quick-nav">
+  <button class="nav-btn" onclick="goTo('s-dsp')">👥 DSP</button>
+  <button class="nav-btn" onclick="goTo('s-morning')">🌅 Morning</button>
+  <button class="nav-btn" onclick="goTo('s-midday')">☀️ Midday</button>
+  <button class="nav-btn" onclick="goTo('s-evening')">🌆 Evening</button>
+  <button class="nav-btn" onclick="goTo('s-overnight')">🌙 Overnight</button>
+  <button class="nav-btn" onclick="goTo('s-food')">🍽️ Food</button>
+  <button class="nav-btn" onclick="goTo('s-notes')">📋 Notes</button>
+</div>
+
+<div class="action-bar">
+  <button class="btn btn-save"  onclick="saveForm()">💾 Save Now</button>
+  <button class="btn btn-new"   onclick="newDay()">📅 New Day</button>
+  <button class="btn btn-print" onclick="window.print()">🖨️ Print/PDF</button>
+  <button class="btn btn-xl"    onclick="exportExcel()">📊 Export Excel</button>
+  <button class="btn btn-clear" onclick="clearForm()">🗑️ Clear</button>
+  <button class="btn btn-cfg"   onclick="resetConfig()">⚙️ Settings</button>
+  <span class="save-status" id="saveStatus"></span>
+</div>
+
+<div class="content">
+
+  <!-- Date & Info -->
+  <div class="card" style="margin-bottom:14px;">
+    <div class="card-body" style="padding:12px;">
+      <div class="info-grid">
+        <div class="field"><label>Facility</label><input type="text" id="f_facility" value="Chief Drive"></div>
+        <div class="field"><label>Date</label><input type="date" id="f_date"></div>
+        <div class="field"><label>Supervisor</label><input type="text" id="f_supervisor" value="Rachel Gunn"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Color Key Editor -->
+  <div class="card" style="margin-bottom:14px;">
+    <div class="card-header hdr-navy" onclick="tog(this)">🎨 Participant Names & Colors — Edit Live <span class="tog">▾</span></div>
+    <div class="card-body" style="padding:12px;">
+      <div id="colorKeyEditor" style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;"></div>
+      <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <button onclick="resetParticipants()" style="padding:6px 14px;background:#888;color:white;border:none;border-radius:6px;font-size:12px;cursor:pointer;">↩️ Reset Defaults</button>
+        <span style="font-size:10px;color:#888;">Names and colors update live across all sections and sync to all staff instantly.</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- DSP -->
+  <div class="card" id="s-dsp">
+    <div class="card-header hdr-navy" onclick="tog(this)">👥 DSP Shift Assignments <span class="tog">▾</span></div>
+    <div class="card-body">
+      <table>
+        <thead><tr><th style="width:160px;">Shift</th><th>DSP Name</th><th>Time In</th><th>Time Out</th><th>Assigned Role</th><th>Signature</th></tr></thead>
+        <tbody>
+          <tr class="s6a"><td class="lbl">🌅 6am – 6pm</td><td><input type="text" data-id="s1n"></td><td><input type="text" data-id="s1i" placeholder="6:00 am"></td><td><input type="text" data-id="s1o" placeholder="6:00 pm"></td><td><input type="text" data-id="s1r"></td><td><input type="text" data-id="s1g"></td></tr>
+          <tr class="s7a1"><td class="lbl">☀️ 7am – 7pm (Staff 1)</td><td><input type="text" data-id="s2n"></td><td><input type="text" data-id="s2i" placeholder="7:00 am"></td><td><input type="text" data-id="s2o" placeholder="7:00 pm"></td><td><input type="text" data-id="s2r"></td><td><input type="text" data-id="s2g"></td></tr>
+          <tr class="s7a2"><td class="lbl">☀️ 7am – 7pm (Staff 2)</td><td><input type="text" data-id="s3n"></td><td><input type="text" data-id="s3i" placeholder="7:00 am"></td><td><input type="text" data-id="s3o" placeholder="7:00 pm"></td><td><input type="text" data-id="s3r"></td><td><input type="text" data-id="s3g"></td></tr>
+          <tr class="s9a"><td class="lbl">🌤️ 9am – 9pm</td><td><input type="text" data-id="s4n"></td><td><input type="text" data-id="s4i" placeholder="9:00 am"></td><td><input type="text" data-id="s4o" placeholder="9:00 pm"></td><td><input type="text" data-id="s4r"></td><td><input type="text" data-id="s4g"></td></tr>
+          <tr class="sovn"><td class="lbl">🌙 7pm – 7am (Overnight)</td><td><input type="text" data-id="s5n"></td><td><input type="text" data-id="s5i" placeholder="7:00 pm"></td><td><input type="text" data-id="s5o" placeholder="7:00 am"></td><td><input type="text" data-id="s5r"></td><td><input type="text" data-id="s5g"></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Hand-off -->
+  <div class="card">
+    <div class="card-header hdr-navy" onclick="tog(this)">🔄 Shift Hand-off & Control 2 Sign-offs <span class="tog">▾</span></div>
+    <div class="card-body">
+      <table style="margin-bottom:10px;">
+        <thead><tr><th style="width:170px;">Hand-off</th><th>Outgoing</th><th>Incoming</th><th>Time</th><th>Notes</th></tr></thead>
+        <tbody>
+          <tr class="s6a"><td class="lbl">Overnight → 6a/6p</td><td><input type="text" data-id="ho1a"></td><td><input type="text" data-id="ho1b"></td><td><input type="text" data-id="ho1t" placeholder="6:00 am"></td><td><input type="text" data-id="ho1n"></td></tr>
+          <tr class="s7a1"><td class="lbl">7a/7p Arriving</td><td><input type="text" data-id="ho2a"></td><td><input type="text" data-id="ho2b"></td><td><input type="text" data-id="ho2t" placeholder="7:00 am"></td><td><input type="text" data-id="ho2n"></td></tr>
+          <tr class="s9a"><td class="lbl">9a/9p Arriving</td><td><input type="text" data-id="ho3a"></td><td><input type="text" data-id="ho3b"></td><td><input type="text" data-id="ho3t" placeholder="9:00 am"></td><td><input type="text" data-id="ho3n"></td></tr>
+          <tr class="sovn"><td class="lbl">Day → Overnight</td><td><input type="text" data-id="ho4a"></td><td><input type="text" data-id="ho4b"></td><td><input type="text" data-id="ho4t" placeholder="7:00 pm"></td><td><input type="text" data-id="ho4n"></td></tr>
+        </tbody>
+      </table>
+      <table>
+        <thead><tr><th style="width:220px;">Control 2 Sign-off</th><th>Outgoing Signature</th><th>Incoming Signature</th><th>Time</th></tr></thead>
+        <tbody>
+          <tr class="s6a"><td class="lbl">Morning — Overnight → Day</td><td><input type="text" data-id="c1a"></td><td><input type="text" data-id="c1b"></td><td><input type="text" data-id="c1t"></td></tr>
+          <tr class="sovn"><td class="lbl">Evening — Day → Overnight</td><td><input type="text" data-id="c2a"></td><td><input type="text" data-id="c2b"></td><td><input type="text" data-id="c2t"></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- MORNING -->
+  <div class="card" id="s-morning">
+    <div class="card-header hdr-blue" onclick="tog(this)">🌅 Morning Cares — 6:00am – 8:00am <span class="tog">▾</span></div>
+    <div class="card-body">
+      <div class="note-bar">Complete morning personal cares within 2 hours of waking.</div>
+      <table><thead><tr><th class="lbl">Task</th><th>P1</th><th>P2</th><th>RMOLE</th><th>GKAHN</th><th>P6</th><th>P7</th><th>P8</th></tr></thead>
+        <tbody id="tb-morning"></tbody></table>
+    </div>
+  </div>
+
+  <!-- MIDDAY -->
+  <div class="card" id="s-midday">
+    <div class="card-header hdr-green" onclick="tog(this)">☀️ Midday Cares — 11:00am – 1:00pm <span class="tog">▾</span></div>
+    <div class="card-body">
+      <div class="note-bar">Maintain hygiene, comfort, and continence midday.</div>
+      <table><thead><tr><th class="lbl">Task</th><th>P1</th><th>P2</th><th>RMOLE</th><th>GKAHN</th><th>P6</th><th>P7</th><th>P8</th></tr></thead>
+        <tbody id="tb-midday"></tbody></table>
+    </div>
+  </div>
+
+  <!-- EVENING -->
+  <div class="card" id="s-evening">
+    <div class="card-header hdr-purple" onclick="tog(this)">🌆 Evening Cares — 5:00pm – 8:00pm <span class="tog">▾</span></div>
+    <div class="card-body">
+      <div class="note-bar">Wind down the day. Complete evening hygiene and prep for a comfortable night.</div>
+      <table><thead><tr><th class="lbl">Task</th><th>P1</th><th>P2</th><th>RMOLE</th><th>GKAHN</th><th>P6</th><th>P7</th><th>P8</th></tr></thead>
+        <tbody id="tb-evening"></tbody></table>
+    </div>
+  </div>
+
+  <!-- OVERNIGHT -->
+  <div class="card" id="s-overnight">
+    <div class="card-header hdr-orange" onclick="tog(this)">🌙 Overnight Cares — Every 2 Hours <span class="tog">▾</span></div>
+    <div class="card-body">
+      <div class="note-bar">Ensure safety, comfort, and continence through the night. Document each check.</div>
+      <table><thead><tr><th class="lbl">Task</th><th>P1</th><th>P2</th><th>RMOLE</th><th>GKAHN</th><th>P6</th><th>P7</th><th>P8</th></tr></thead>
+        <tbody id="tb-overnight"></tbody></table>
+    </div>
+  </div>
+
+  <!-- FOOD -->
+  <div class="card" id="s-food">
+    <div class="card-header hdr-green" onclick="tog(this)">🍽️ Food Schedule & Special Diets <span class="tog">▾</span></div>
+    <div class="card-body">
+      <div class="note-bar">Post individual diet orders in kitchen. Follow My 25 menus. Check allergies before serving.</div>
+      <table style="margin-bottom:12px;">
+        <thead><tr><th class="lbl">Participant</th><th>Diet Type</th><th>Texture</th><th>Allergies / Restrictions</th><th>Fluid Thickening</th><th>Notes</th></tr></thead>
+        <tbody id="tb-diet"></tbody>
+      </table>
+      <table><thead><tr><th class="lbl">Meal / Time</th><th>P1</th><th>P2</th><th>RMOLE</th><th>GKAHN</th><th>P6</th><th>P7</th><th>P8</th></tr></thead>
+        <tbody id="tb-meals"></tbody></table>
+    </div>
+  </div>
+
+  <!-- NOTES -->
+  <div class="card" id="s-notes">
+    <div class="card-header hdr-blue" onclick="tog(this)">📋 Shift Notes / Hand-off <span class="tog">▾</span></div>
+    <div class="card-body">
+      <table>
+        <thead><tr><th style="width:70px;">Participant</th><th>Shift Notes / Observations / Concerns</th><th style="width:200px;">Follow-up Needed</th></tr></thead>
+        <tbody id="tb-notes"></tbody>
+      </table>
+    </div>
+  </div>
+
+</div><!-- .content -->
+
+<div class="sig-row">
+  <div><div class="sig-field">Staff Signature</div></div>
+  <div><div class="sig-field">Supervisor — Rachel Gunn</div></div>
+  <div><div class="sig-field">Date / Time</div></div>
+</div>
+
+</div><!-- #mainForm -->
+
+<script>
+// ── PARTICIPANT CONFIG ────────────────────────────────────────────
+const DEFAULT_PARTS = ["P1","P2","RMOLE","GKAHN","P6","P7","P8"];
+const DEFAULT_PBGS  = ["#fde8e8","#fef3dc","#e8f0fd","#f3e8fd","#e8faf5","#fff0e8","#f0f0f0"];
+let PARTS = [...DEFAULT_PARTS];
+let PBGS  = [...DEFAULT_PBGS];
+
+// ── OPTION LISTS ─────────────────────────────────────────────────
+const YN  = ["","✓","N/A"];
+const YRN = ["","✓","Refused","N/A"];
+const BD  = ["","Clear","Concern - See Notes"];
+const DR  = ["","Independent","Assisted","Full Assist"];
+const PT  = ["","Done","Refused","N/A"];
+const PCT = ["","100%","75%","50%","25%","0% - Refused"];
+const DT  = ["","Regular","Soft","Pureed","Mechanical Soft","Diabetic","Low Sodium","Low Fat","Renal","Heart Healthy"];
+const TX  = ["","Regular","Soft","Minced","Pureed","Liquidized"];
+const TH  = ["","No","Nectar Thick","Honey Thick","Pudding Thick"];
+
+const MORNING_TASKS = [
+  {hdr:"⏰ 6:00 – 6:15am — Wake & Toilet"},
+  {id:"m_woken",lbl:"Woken / Greeted",opts:YN},
+  {id:"m_blind",lbl:"Blinds / Lights",opts:YN},
+  {id:"m_toil", lbl:"Toileting / Urinal",opts:YRN},
+  {hdr:"⏰ 6:15 – 6:45am — Shower / Body Care"},
+  {id:"m_show", lbl:"Shower / Bath / Bed Bath",opts:YRN},
+  {id:"m_groin",lbl:"Groin / Perineal Cares",opts:YRN},
+  {id:"m_body", lbl:"Body Check (Head to Toe)",opts:BD},
+  {id:"m_lot",  lbl:"Dried / Lotion Applied",opts:YN},
+  {hdr:"⏰ 6:45 – 7:15am — Dress & Groom"},
+  {id:"m_deo",  lbl:"Deodorant",opts:YN},
+  {id:"m_dress",lbl:"Dressing",opts:DR},
+  {id:"m_afo",  lbl:"AFOs / Braces Applied",opts:YN},
+  {id:"m_shave",lbl:"Shave",opts:YRN},
+  {id:"m_hair", lbl:"Hair Grooming",opts:YRN},
+  {hdr:"⏰ 7:15 – 8:00am — Finish Up"},
+  {id:"m_oral", lbl:"Oral Care / Teeth",opts:YRN},
+  {id:"m_nail", lbl:"Nail Care",opts:YN},
+  {id:"m_bed",  lbl:"Bed Made",opts:YN},
+  {id:"m_wc",   lbl:"Transfer to W/C",opts:YN},
+  {id:"m_meds", lbl:"AM Meds Given",opts:YRN},
+  {id:"m_cpap", lbl:"CPAP Cleaned",opts:YN},
+  {id:"m_eb",   lbl:"Ebrief Documented",opts:YN},
+  {id:"m_isp",  lbl:"ISP Data / Billables",opts:YN},
+];
+const MIDDAY_TASKS = [
+  {hdr:"⏰ 11:00 – 11:15am — Toileting"},
+  {id:"md_toil",lbl:"Toileting / Continence Care",opts:YRN},
+  {id:"md_hand",lbl:"Handwashing Before Meal",opts:YN},
+  {hdr:"⏰ 11:15am – 12:00pm — Lunch & Meds"},
+  {id:"md_meds",lbl:"Noon Meds Given",opts:YRN},
+  {id:"md_flu", lbl:"Fluid Intake Monitored",opts:YN},
+  {hdr:"⏰ 12:00 – 1:00pm — Post-Lunch Care"},
+  {id:"md_oral",lbl:"Post-Meal Oral Care",opts:YRN},
+  {id:"md_repo",lbl:"Reposition (if bed-bound)",opts:YN},
+  {id:"md_pt",  lbl:"PT / ROM Exercises",opts:PT},
+  {id:"md_isp", lbl:"ISP Data / Billables",opts:YN},
+];
+const EVENING_TASKS = [
+  {hdr:"⏰ 5:00 – 5:30pm — Dinner & Meds"},
+  {id:"e_meds", lbl:"Eve Meds Given",opts:YRN},
+  {hdr:"⏰ 5:30 – 6:00pm — PT & Toileting"},
+  {id:"e_pt",   lbl:"PT Exercises",opts:PT},
+  {id:"e_toil", lbl:"Toileting / Continence Care",opts:YRN},
+  {hdr:"⏰ 6:00 – 7:00pm — Evening Shower / Personal Cares"},
+  {id:"e_show", lbl:"Shower / Whirlpool",opts:YRN},
+  {id:"e_shave",lbl:"Shave",opts:YRN},
+  {id:"e_body", lbl:"Personal Cares / Body Check",opts:BD},
+  {id:"e_nail", lbl:"Nail Care",opts:YN},
+  {id:"e_lot",  lbl:"Lotion / Skin Care",opts:YN},
+  {hdr:"⏰ 7:00 – 8:00pm — Bedtime Routine"},
+  {id:"e_sleep",lbl:"Changed into Sleep Clothing",opts:YRN},
+  {id:"e_teeth",lbl:"Teeth Brushed",opts:YRN},
+  {id:"e_bed",  lbl:"Transferred to Bed",opts:YN},
+  {id:"e_cpap", lbl:"CPAP Set Up",opts:YN},
+  {id:"e_wc",   lbl:"W/C Plugged In / Dining Room",opts:YN},
+  {id:"e_isp",  lbl:"ISP Data / Billables",opts:YN},
+];
+const OVERNIGHT_TASKS = [
+  {hdr:"⏰ 9:00 – 10:00pm"},
+  {id:"o_nmeds",lbl:"Night Meds Given",opts:YRN},
+  {id:"o_pc9",  lbl:"Personal Cares / Urinal",opts:YN},
+  {id:"o_vc9",  lbl:"Visual Check",opts:YN},
+  {id:"o_eb9",  lbl:"Ebrief Reset",opts:YN},
+  {hdr:"⏰ 11:00pm"},
+  {id:"o_pc11", lbl:"Personal Cares / Urinal",opts:YN},
+  {id:"o_vc11", lbl:"Visual Check / Reposition",opts:YN},
+  {id:"o_eb11", lbl:"Ebrief Reset",opts:YN},
+  {hdr:"⏰ 1:00am"},
+  {id:"o_pc1",  lbl:"Personal Cares / Urinal",opts:YN},
+  {id:"o_vc1",  lbl:"Visual Check / Reposition",opts:YN},
+  {id:"o_eb1",  lbl:"Ebrief Reset",opts:YN},
+  {hdr:"⏰ 3:00am"},
+  {id:"o_pc3",  lbl:"Personal Cares / Urinal",opts:YN},
+  {id:"o_vc3",  lbl:"Visual Check / Reposition",opts:YN},
+  {id:"o_eb3",  lbl:"Ebrief Reset",opts:YN},
+  {hdr:"⏰ 5:00am — Pre-Morning Prep"},
+  {id:"o_pc5",  lbl:"Personal Cares / Urinal",opts:YN},
+  {id:"o_vc5",  lbl:"Visual Check",opts:YN},
+  {id:"o_tlog", lbl:"T-logs / Billables Documented",opts:YN},
+];
+const MEALS = [
+  {lbl:"🌅 Breakfast — 7:30am",id:"bk"},
+  {lbl:"🍎 AM Snack — 10:00am",id:"snk"},
+  {lbl:"☀️ Lunch — 12:00pm",id:"lu"},
+  {lbl:"🍌 PM Snack — 3:00pm",id:"ps"},
+  {lbl:"🌆 Dinner — 5:00pm",id:"di"},
+];
+const SFX = ["p1","p2","rm","gk","p6","p7","p8"];
+
+// ── FIREBASE STATE ────────────────────────────────────────────────
+let db       = null;
+let dbRef    = null;
+let localEdit = false;
+let saveTimer = null;
+let staffName = "";
+
+// ── FIREBASE SETUP ────────────────────────────────────────────────
+function connectFirebase() {
+  const raw = document.getElementById("configInput").value.trim();
+  const errEl = document.getElementById("setupError");
+  errEl.textContent = "";
+  try {
+    let cleaned = raw;
+    // Handle pasting full "const firebaseConfig = {...};" declaration
+    if (cleaned.includes("=")) cleaned = cleaned.replace(/^[^{]*/, "").replace(/[^}]*$/, "");
+    // Remove JS comments
+    cleaned = cleaned.replace(/\/\/.*/g,"").replace(/\/\*[\s\S]*?\*\//g,"");
+    // Convert JS object keys to JSON keys
+    cleaned = cleaned.replace(/(\w+)\s*:/g, '"$1":');
+    const config = JSON.parse(cleaned);
+    if (!config.databaseURL) {
+      errEl.textContent = "⚠️ Missing databaseURL — enable Realtime Database in Firebase console first.";
+      return;
+    }
+    localStorage.setItem("chiefdr_fb_config", JSON.stringify(config));
+    initFirebase(config);
+  } catch(e) {
+    errEl.textContent = "⚠️ Could not parse config. Copy the entire { } block from Firebase.";
+  }
+}
+
+function initFirebase(config) {
+  try {
+    if (!firebase.apps.length) firebase.initializeApp(config);
+    db = firebase.database();
+    // Connection status
+    db.ref(".info/connected").on("value", snap => {
+      const el = document.getElementById("connStatus");
+      if (!el) return;
+      if (snap.val()) {
+        el.textContent = "🟢 Live — changes sync instantly";
+        el.style.background = "rgba(46,125,79,.5)";
+      } else {
+        el.textContent = "🔴 Offline — reconnecting...";
+        el.style.background = "rgba(140,32,32,.5)";
+      }
+    });
+    document.getElementById("setupScreen").style.display = "none";
+    document.getElementById("mainForm").style.display = "block";
+    initApp();
+  } catch(e) {
+    document.getElementById("setupError").textContent = "⚠️ Connection failed: " + e.message;
+  }
+}
+
+function resetConfig() {
+  if (confirm("Reset Firebase connection? You will need to re-enter your config.")) {
+    localStorage.removeItem("chiefdr_fb_config");
+    location.reload();
+  }
+}
+
+// ── APP INIT ──────────────────────────────────────────────────────
+function initApp() {
+  const n = prompt("Enter your name (shown when you save):");
+  if (n && n.trim()) {
+    staffName = n.trim();
+    document.getElementById("staffBadge").textContent = "👤 " + staffName;
+  }
+  if (!document.getElementById("f_date").value) {
+    document.getElementById("f_date").value = new Date().toISOString().split("T")[0];
+  }
+  updateDate();
+  buildAllTables();
+  startListening();
+  // Listen for participant changes from other staff
+  db.ref("chiefDrive/participants").on("value", snap => {
+    const d = snap.val();
+    if (d && d.names && d.colors) {
+      PARTS = d.names; PBGS = d.colors;
+      applyColumnColors(); updateAllHeaders(); buildColorKeyEditor();
+    }
+  });
+}
+
+// ── DATE ──────────────────────────────────────────────────────────
+function getDate() { return document.getElementById("f_date").value || new Date().toISOString().split("T")[0]; }
+function updateDate() {
+  const d = document.getElementById("f_date").value;
+  if (d) {
+    const dt = new Date(d+"T00:00:00");
+    document.getElementById("dateDisplay").textContent =
+      dt.toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric"});
+  }
+}
+
+// ── FIREBASE SYNC ─────────────────────────────────────────────────
+function startListening() {
+  if (!db) return;
+  if (dbRef) dbRef.off();
+  dbRef = db.ref(`chiefDrive/daily/${getDate()}`);
+  dbRef.on("value", snap => {
+    if (localEdit) return;
+    const data = snap.val();
+    if (data && data.formData) {
+      applyData(data.formData);
+      if (data.lastSaved) showStatus(`🔄 Updated by ${data.lastSaved.staff} at ${data.lastSaved.time}`);
+    }
+  });
+}
+
+function saveForm() {
+  if (!db) return;
+  clearTimeout(saveTimer);
+  const data = collect();
+  db.ref(`chiefDrive/daily/${getDate()}`).update({
+    formData: data,
+    lastSaved: { staff: staffName || "Staff", time: new Date().toLocaleTimeString(), date: new Date().toLocaleDateString() }
+  }).then(() => {
+    showStatus(`✅ Saved by ${staffName || "staff"} at ${new Date().toLocaleTimeString()}`);
+  }).catch(() => showStatus("⚠️ Save failed — check connection"));
+  setTimeout(() => { localEdit = false; }, 2000);
+}
+
+function schedSave() {
+  localEdit = true;
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(saveForm, 1500);
+}
+
+function saveParticipants() {
+  if (!db) return;
+  db.ref("chiefDrive/participants").set({ names: PARTS, colors: PBGS });
+}
+
+function newDay() {
+  if (!confirm("Start a new day? Diet info is kept. Daily tasks will be cleared.")) return;
+  saveForm();
+  const d = new Date(); d.setDate(d.getDate()+1);
+  document.getElementById("f_date").value = d.toISOString().split("T")[0];
+  updateDate();
+  document.querySelectorAll("[data-id]").forEach(el => {
+    const id = el.getAttribute("data-id");
+    if (!id.startsWith("diet_") && !id.startsWith("tex_") &&
+        !id.startsWith("allergy_") && !id.startsWith("thick_") &&
+        !id.startsWith("dietnote_") && id !== "f_facility" && id !== "f_supervisor") el.value = "";
+  });
+  startListening();
+  saveForm();
+}
+
+function clearForm() {
+  if (!confirm("Clear ALL data for today? This removes it from the shared database.")) return;
+  document.querySelectorAll("[data-id]").forEach(el => {
+    if (el.getAttribute("data-id") !== "f_facility" && el.getAttribute("data-id") !== "f_supervisor") el.value = "";
+  });
+  saveForm();
+}
+
+// ── COLLECT / APPLY ───────────────────────────────────────────────
+function collect() {
+  const data = {};
+  document.querySelectorAll("[data-id]").forEach(el => { data[el.getAttribute("data-id")] = el.value; });
+  ["f_facility","f_date","f_supervisor"].forEach(id => { const el=document.getElementById(id); if(el) data[id]=el.value; });
+  return data;
+}
+function applyData(data) {
+  if (!data) return;
+  Object.entries(data).forEach(([k,v]) => {
+    if (k.startsWith("_")) return;
+    const el = document.querySelector(`[data-id="${k}"]`) || document.getElementById(k);
+    if (el) el.value = v;
+  });
+}
+function promptName() {
+  const n = prompt("Enter your name:");
+  if (n && n.trim()) { staffName = n.trim(); document.getElementById("staffBadge").textContent = "👤 " + staffName; }
+}
+function showStatus(msg) {
+  const el = document.getElementById("saveStatus");
+  el.textContent = msg;
+  setTimeout(() => { if (el.textContent===msg) el.textContent=""; }, 7000);
+}
+
+// ── PARTICIPANT EDITOR ────────────────────────────────────────────
+function buildColorKeyEditor() {
+  const c = document.getElementById("colorKeyEditor");
+  c.innerHTML = "";
+  PARTS.forEach((p, i) => {
+    const wrap = document.createElement("div");
+    wrap.style.cssText = `display:flex;flex-direction:column;align-items:center;gap:4px;background:${PBGS[i]};border:2px solid #ccc;border-radius:8px;padding:8px 10px;min-width:82px;`;
+    const ci = document.createElement("input");
+    ci.type="color"; ci.value=PBGS[i];
+    ci.style.cssText="width:36px;height:36px;border:none;border-radius:50%;cursor:pointer;padding:0;";
+    ci.addEventListener("input",()=>{
+      wrap.style.background=ci.value;
+      PBGS[i]=ci.value;
+      applyColumnColors(); updateAllHeaders(); saveParticipants();
+    });
+    const ni = document.createElement("input");
+    ni.type="text"; ni.value=p; ni.maxLength=10;
+    ni.style.cssText="width:72px;text-align:center;border:1px solid #ccc;border-radius:4px;padding:3px 4px;font-size:12px;font-weight:bold;background:white;";
+    ni.addEventListener("input",()=>{
+      PARTS[i]=ni.value.trim()||DEFAULT_PARTS[i];
+      updateAllHeaders(); saveParticipants();
+    });
+    wrap.appendChild(ci); wrap.appendChild(ni); c.appendChild(wrap);
+  });
+}
+function resetParticipants() {
+  if (!confirm("Reset all names and colors to defaults?")) return;
+  PARTS=[...DEFAULT_PARTS]; PBGS=[...DEFAULT_PBGS];
+  buildColorKeyEditor(); applyColumnColors(); updateAllHeaders(); saveParticipants();
+}
+function applyColumnColors() {
+  let s = document.getElementById("dyn-pcols");
+  if (!s) { s=document.createElement("style"); s.id="dyn-pcols"; document.head.appendChild(s); }
+  s.textContent = PBGS.map((bg,i)=>
+    `table th:nth-child(${i+2}),table td:nth-child(${i+2}):not([colspan]){background:${bg} !important;}`
+  ).join("\n");
+}
+function updateAllHeaders() {
+  document.querySelectorAll("table thead tr").forEach(tr=>{
+    const ths=tr.querySelectorAll("th");
+    if(ths.length===8) PARTS.forEach((p,i)=>{ ths[i+1].textContent=p; });
+  });
+  document.querySelectorAll("#tb-notes tr td:first-child").forEach((td,i)=>{ if(PARTS[i]) td.textContent=PARTS[i]; });
+  document.querySelectorAll("#tb-diet tr td:first-child").forEach((td,i)=>{ if(PARTS[i]) td.textContent=PARTS[i]; });
+}
+
+// ── TABLE BUILDERS ────────────────────────────────────────────────
+function sel(did,opts){ const s=document.createElement("select"); s.setAttribute("data-id",did); opts.forEach(o=>{const op=document.createElement("option");op.value=op.textContent=o;s.appendChild(op);}); s.addEventListener("change",schedSave); return s; }
+function inp(did,ph){ const i=document.createElement("input"); i.type="text"; i.setAttribute("data-id",did); if(ph)i.placeholder=ph; i.addEventListener("input",schedSave); return i; }
+function mkTd(el,bg){ const c=document.createElement("td"); if(bg)c.style.background=bg; if(el)c.appendChild(el); return c; }
+function hdrRow(label,span){ const tr=document.createElement("tr"); const c=document.createElement("td"); c.colSpan=span||8; c.className="time-hdr"; c.textContent=label; tr.appendChild(c); return tr; }
+
+function buildCareTable(tbodyId,tasks){
+  const tbody=document.getElementById(tbodyId);
+  tasks.forEach(t=>{
+    if(t.hdr){ tbody.appendChild(hdrRow(t.hdr)); return; }
+    const tr=document.createElement("tr");
+    const lbl=document.createElement("td"); lbl.className="lbl"; lbl.textContent=t.lbl; tr.appendChild(lbl);
+    SFX.forEach((_,i)=>tr.appendChild(mkTd(sel(`${t.id}_${SFX[i]}`,t.opts),PBGS[i])));
+    tbody.appendChild(tr);
+  });
+}
+function buildDietTable(){
+  const tbody=document.getElementById("tb-diet");
+  PARTS.forEach((p,i)=>{
+    const tr=document.createElement("tr");
+    const lbl=document.createElement("td"); lbl.className="lbl"; lbl.textContent=p; lbl.style.background=PBGS[i]; tr.appendChild(lbl);
+    tr.appendChild(mkTd(sel(`diet_${SFX[i]}`,DT),PBGS[i]));
+    tr.appendChild(mkTd(sel(`tex_${SFX[i]}`,TX),PBGS[i]));
+    const a=document.createElement("td"); a.style.background=PBGS[i]; a.appendChild(inp(`allergy_${SFX[i]}`,"Allergies...")); tr.appendChild(a);
+    tr.appendChild(mkTd(sel(`thick_${SFX[i]}`,TH),PBGS[i]));
+    const n=document.createElement("td"); n.style.background=PBGS[i]; n.appendChild(inp(`dietnote_${SFX[i]}`,"Notes...")); tr.appendChild(n);
+    tbody.appendChild(tr);
+  });
+}
+function buildMealsTable(){
+  const tbody=document.getElementById("tb-meals");
+  MEALS.forEach(m=>{
+    const hdr=document.createElement("tr"); const hc=document.createElement("td");
+    hc.colSpan=8; hc.className="meal-hdr"; hc.textContent=m.lbl; hdr.appendChild(hc); tbody.appendChild(hdr);
+    [["Food Served","food","inp"],["% Eaten","eat","sel"],["Fluids (oz)","flu","inp"]].forEach(([label,field,type])=>{
+      const tr=document.createElement("tr"); const l=document.createElement("td"); l.className="lbl"; l.textContent=label; tr.appendChild(l);
+      SFX.forEach((_,i)=>{ const did=`${m.id}_${field}_${SFX[i]}`; tr.appendChild(mkTd(type==="sel"?sel(did,PCT):inp(did),PBGS[i])); });
+      tbody.appendChild(tr);
+    });
+  });
+  const totHdr=document.createElement("tr"); const tc=document.createElement("td");
+  tc.colSpan=8; tc.style.cssText="background:#e8f0f7;font-weight:bold;text-align:center;padding:5px;"; tc.textContent="📊 Daily Totals"; totHdr.appendChild(tc); tbody.appendChild(totHdr);
+  ["Total Fluids (oz)","Weight (if recorded)","Meal Concerns"].forEach(label=>{
+    const tr=document.createElement("tr"); const l=document.createElement("td"); l.className="lbl"; l.textContent=label; tr.appendChild(l);
+    SFX.forEach((_,i)=>{ const did=`tot_${label.replace(/\s/g,"_").toLowerCase()}_${SFX[i]}`; tr.appendChild(mkTd(inp(did),PBGS[i])); });
+    tbody.appendChild(tr);
+  });
+}
+function buildNotesTable(){
+  const tbody=document.getElementById("tb-notes");
+  PARTS.forEach((p,i)=>{
+    const tr=document.createElement("tr");
+    const lbl=document.createElement("td"); lbl.style.cssText=`text-align:center;font-weight:bold;background:${PBGS[i]};`; lbl.textContent=p; tr.appendChild(lbl);
+    ["note","followup"].forEach(field=>{
+      const cell=document.createElement("td"); cell.style.background=PBGS[i];
+      const ta=document.createElement("textarea"); ta.setAttribute("data-id",`${field}_${SFX[i]}`); ta.addEventListener("input",schedSave);
+      cell.appendChild(ta); tr.appendChild(cell);
+    });
+    tbody.appendChild(tr);
+  });
+}
+function buildAllTables(){
+  ["tb-morning","tb-midday","tb-evening","tb-overnight","tb-diet","tb-meals","tb-notes"].forEach(id=>document.getElementById(id).innerHTML="");
+  buildCareTable("tb-morning",MORNING_TASKS);
+  buildCareTable("tb-midday",MIDDAY_TASKS);
+  buildCareTable("tb-evening",EVENING_TASKS);
+  buildCareTable("tb-overnight",OVERNIGHT_TASKS);
+  buildDietTable(); buildMealsTable(); buildNotesTable();
+  buildColorKeyEditor(); applyColumnColors();
+  document.querySelectorAll("input[data-id],select[data-id]").forEach(el=>el.addEventListener("change",schedSave));
+}
+
+// ── EXCEL EXPORT ─────────────────────────────────────────────────
+function exportExcel(){
+  const wb=XLSX.utils.book_new(); const date=getDate(); const data=collect();
+  function makeSheet(title,tasks){
+    const rows=[[title],["Date:",data.f_date||"","Staff:",staffName],[],["Task",...PARTS]];
+    tasks.forEach(t=>{ if(t.hdr){rows.push([t.hdr]);return;} rows.push([t.lbl,...SFX.map(s=>data[`${t.id}_${s}`]||"")]); });
+    const ws=XLSX.utils.aoa_to_sheet(rows); ws["!cols"]=[{wch:28},...Array(7).fill({wch:14})]; return ws;
+  }
+  XLSX.utils.book_append_sheet(wb,makeSheet("Morning Cares",MORNING_TASKS),"Morning Cares");
+  XLSX.utils.book_append_sheet(wb,makeSheet("Midday Cares",MIDDAY_TASKS),"Midday Cares");
+  XLSX.utils.book_append_sheet(wb,makeSheet("Evening Cares",EVENING_TASKS),"Evening Cares");
+  XLSX.utils.book_append_sheet(wb,makeSheet("Overnight Cares",OVERNIGHT_TASKS),"Overnight Cares");
+  const dspRows=[["DSP Shifts"],["Date:",data.f_date||"","Supervisor:","Rachel Gunn"],[],["Shift","Name","In","Out","Role","Sig"]];
+  [["🌅 6am-6pm","s1"],["☀️ 7am-7pm S1","s2"],["☀️ 7am-7pm S2","s3"],["🌤️ 9am-9pm","s4"],["🌙 7pm-7am","s5"]].forEach(([l,k])=>dspRows.push([l,data[`${k}n`]||"",data[`${k}i`]||"",data[`${k}o`]||"",data[`${k}r`]||"",data[`${k}g`]||""]));
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(dspRows),"DSP Shifts");
+  const foodRows=[["Food & Diets"],["Date:",data.f_date||""],[],["Participant","Diet","Texture","Allergies","Thickening","Notes"]];
+  PARTS.forEach((p,i)=>foodRows.push([p,data[`diet_${SFX[i]}`]||"",data[`tex_${SFX[i]}`]||"",data[`allergy_${SFX[i]}`]||"",data[`thick_${SFX[i]}`]||"",data[`dietnote_${SFX[i]}`]||""]));
+  foodRows.push([],["Meal",...PARTS]);
+  MEALS.forEach(m=>{foodRows.push([m.lbl]);[["Food Served","food"],["% Eaten","eat"],["Fluids","flu"]].forEach(([l,f])=>foodRows.push([l,...SFX.map(s=>data[`${m.id}_${f}_${s}`]||"")]));});
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(foodRows),"Food & Diets");
+  const noteRows=[["Shift Notes"],["Date:",data.f_date||""],[],["Participant","Notes","Follow-up"]];
+  PARTS.forEach((p,i)=>noteRows.push([p,data[`note_${SFX[i]}`]||"",data[`followup_${SFX[i]}`]||""]));
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(noteRows),"Shift Notes");
+  XLSX.writeFile(wb,`ChiefDrive_DSSS_${date}.xlsx`);
+  showStatus(`📊 Excel exported: ChiefDrive_DSSS_${date}.xlsx`);
+}
+
+// ── UI HELPERS ────────────────────────────────────────────────────
+function tog(hdr){ hdr.classList.toggle("collapsed"); hdr.nextElementSibling.classList.toggle("hidden"); }
+function goTo(id){ const el=document.getElementById(id); if(el)el.scrollIntoView({behavior:"smooth",block:"start"}); }
+
+// ── STARTUP ───────────────────────────────────────────────────────
+window.addEventListener("load", () => {
+  const saved = localStorage.getItem("chiefdr_fb_config");
+  if (saved) {
+    try { initFirebase(JSON.parse(saved)); } catch(e) { /* show setup screen */ }
+  }
+  // setupScreen already visible by default
+});
+document.getElementById("f_date").addEventListener("change", () => { updateDate(); startListening(); });
+document.getElementById("f_facility").addEventListener("input", schedSave);
+document.getElementById("f_supervisor").addEventListener("input", schedSave);
+</script>
+</body>
+</html>
